@@ -1,0 +1,150 @@
+{
+  "name": "AI Writing Cleanup",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "1a3b8f5b-9c3f-4e2d-8a6c-7d9b1e4a0b2c",
+      "name": "Start",
+      "type": "n8n-nodes-base.start",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "fileName": "./aic_prompt.json"
+      },
+      "id": "2c4d9g6c-ac4a-4f3e-9b7d-8e0a2f5b1d3e",
+      "name": "Read Prompt Config",
+      "type": "n8n-nodes-base.readBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "fileName": "./input.md"
+      },
+      "id": "3d5e0h7d-bd5b-4g4f-ac8e-9f1b3g6c2e4f",
+      "name": "Read Input Document",
+      "type": "n8n-nodes-base.readBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const promptData = JSON.parse($input.item.json.data.toString());\nconst inputText = $input.item.json.data.toString(); // This seems wrong, let's fix in connections\n\n// Correctly access data from the two previous nodes\nconst promptNodeData = $items(\"Read Prompt Config\")[0].json.data.toString();\nconst inputNodeData = $items(\"Read Input Document\")[0].json.data.toString();\n\nconst promptConfig = JSON.parse(promptNodeData);\n\n// Construct the system prompt\nconst persona = promptConfig.persona.description;\nconst guardrails = \"\n\".join(promptConfig.persona.hallucination_guardrails.map(g => `- ${g}`));\nconst principles = \"\n\".join(promptConfig.core_principles.map(p => `- ${p}`));\nconst constructions = \"\n\".join(promptConfig.rules.constructions_to_avoid.map(c => `  - **${c.name}**: Avoid because '${c.reason}'. Fix: '${c.fix}'`));\nconst phrases = \"\n\".join(promptConfig.rules.phrases_to_replace.map(p => `  - **${p.category}**: Avoid ${JSON.stringify(p.banned)}. Fix: '${p.fix}'`));\nconst taskInstruction = promptConfig.task.instruction;\n\nconst system_instruction = `${persona}\n\n**Hallucination Guardrails:**\n${guardrails}\n\n**Core Principles:**\n${principles}\n\n**Editing Rules Summary:**\n*Constructions to Avoid:*\n${constructions}\n\n*Phrases to Replace:*\n${phrases}\n\n${taskInstruction}`\n\n// Return the structured data for the Gemini node\nreturn [{ \n  system_prompt: system_instruction, \n  user_input: inputNodeData \n}];"
+      },
+      "id": "4f6f1i8e-ce6c-4h5g-bd9f-0g2c4h7d3f5g",
+      "name": "Prepare Gemini Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        900,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "model": "gemini-1.5-pro-latest",
+        "prompt": "={{ $json.user_input }}",
+        "otherOptions": {
+          "system": "={{ $json.system_prompt }}",
+          "temperature": 0.4
+        }
+      },
+      "id": "5g7g2j9f-df7d-4i6h-ce0g-1h3d5i8e4g6h",
+      "name": "Cleanup with Gemini",
+      "type": "n8n-nodes-gemini.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        300
+      ],
+      "credentials": {
+        "geminiApi": {
+          "id": "GEMINI_CREDENTIALS_ID",
+          "name": "Gemini Credentials"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fileName": "./output.md",
+        "data": "={{ $json.text }}"
+      },
+      "id": "6h8h3k0g-eg8e-4j7i-df1h-2i4e6j9f5h7i",
+      "name": "Write Output File",
+      "type": "n8n-nodes-base.writeBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        1340,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Read Prompt Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Prompt Config": {
+      "main": [
+        [
+          {
+            "node": "Read Input Document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Input Document": {
+      "main": [
+        [
+          {
+            "node": "Prepare Gemini Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Gemini Prompt": {
+      "main": [
+        [
+          {
+            "node": "Cleanup with Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cleanup with Gemini": {
+      "main": [
+        [
+          {
+            "node": "Write Output File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

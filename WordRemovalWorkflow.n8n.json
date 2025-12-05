@@ -1,0 +1,150 @@
+{
+  "name": "Hyperfocused AI Word Removal",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+      "name": "Start",
+      "type": "n8n-nodes-base.start",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "fileName": "./ai_word_removal_prompt.json"
+      },
+      "id": "b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e",
+      "name": "Read Word Removal Prompt",
+      "type": "n8n-nodes-base.readBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "fileName": "./input.md"
+      },
+      "id": "c3d4e5f6-a7b8-4c9d-0e1f-2a3b4c5d6e7f",
+      "name": "Read Input Document",
+      "type": "n8n-nodes-base.base.readBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const promptNodeData = $items('Read Word Removal Prompt')[0].json.data.toString();\nconst inputNodeData = $items('Read Input Document')[0].json.data.toString();\n\nconst promptConfig = JSON.parse(promptNodeData);\n\nconst persona = promptConfig.persona.description;\nconst guardrails = \"\\n\".join(promptConfig.persona.hallucination_guardrails.map(g => `- ${g}`));\nconst instruction = promptConfig.task.instruction;\nconst wordList = JSON.stringify(promptConfig.prohibited_lexicon.words, null, 2);\nconst phraseList = JSON.stringify(promptConfig.prohibited_lexicon.phrases, null, 2);\nconst strategy = \"\\n\".join(promptConfig.replacement_strategy.map(s => `- ${s}`));\n\nconst system_instruction = `\n${persona}\n\n**Hallucination Guardrails:**\n${guardrails}\n\n**Prohibited Words:**\n${wordList}\n\n**Prohibited Phrases:**\n${phraseList}\n\n**Replacement Strategy:**\n${strategy}\n\n**Task:**\n${instruction}\n`;\n\nreturn [{ \n  system_prompt: system_instruction, \n  user_input: inputNodeData \n}];"
+      },
+      "id": "d4e5f6a7-b8c9-4d0e-1f2a-3b4c5d6e7f8g",
+      "name": "Prepare Word Removal Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        900,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "model": "gemini-1.5-pro-latest",
+        "prompt": "={{ $json.user_input }}",
+        "otherOptions": {
+          "system": "={{ $json.system_prompt }}",
+          "temperature": 0.2
+        }
+      },
+      "id": "e5f6a7b8-c9d0-4e1f-2a3b-4c5d6e7f8g9h",
+      "name": "Remove AI Words",
+      "type": "n8n-nodes-gemini.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        300
+      ],
+      "credentials": {
+        "geminiApi": {
+          "id": "GEMINI_CREDENTIALS_ID",
+          "name": "Gemini Credentials"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fileName": "./output.md",
+        "data": "={{ $json.text }}"
+      },
+      "id": "f6a7b8c9-d0e1-4f2a-3b4c-5d6e7f8g9h0i",
+      "name": "Write Output File",
+      "type": "n8n-nodes-base.writeBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        1340,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Read Word Removal Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Word Removal Prompt": {
+      "main": [
+        [
+          {
+            "node": "Read Input Document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Input Document": {
+      "main": [
+        [
+          {
+            "node": "Prepare Word Removal Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Word Removal Prompt": {
+      "main": [
+        [
+          {
+            "node": "Remove AI Words",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove AI Words": {
+      "main": [
+        [
+          {
+            "node": "Write Output File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

@@ -1,0 +1,233 @@
+{
+  "name": "Two-Stage AI Writing Cleanup",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "aa11bb22-cc33-4d4d-5e5e-6f6f7a7b8c8d",
+      "name": "Start",
+      "type": "n8n-nodes-base.start",
+      "typeVersion": 1,
+      "position": [
+        40,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "fileName": "./input.md"
+      },
+      "id": "bb22cc33-dd44-4e5e-6f6f-7a7b8c8d9e9e",
+      "name": "Read Input Document",
+      "type": "n8n-nodes-base.readBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        260,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "fileName": "./aic_prompt.json"
+      },
+      "id": "cc33dd44-ee55-4f6f-7a7b-8c8d9e9e0f0f",
+      "name": "Read Stylistic Prompt",
+      "type": "n8n-nodes-base.readBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        480,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const inputData = $items('Read Input Document')[0].json.data.toString();\nconst promptData = JSON.parse($items('Read Stylistic Prompt')[0].json.data.toString());\n\nconst persona = promptData.persona.description;\nconst guardrails = \"\n\".join(promptData.persona.hallucination_guardrails.map(g => `- ${g}`));\nconst principles = \"\n\".join(promptData.core_principles.map(p => `- ${p}`));\nconst taskInstruction = promptData.task.instruction;\n\nconst system_instruction = `${persona}\n\n**Hallucination Guardrails:**\n${guardrails}\n\n**Core Principles:**\n${principles}\n\n${taskInstruction}`;\n\nreturn [{ \n  system_prompt: system_instruction, \n  user_input: inputData\n}];"
+      },
+      "id": "dd44ee55-ff66-4a7a-8b8b-9c9d0e0e1f1f",
+      "name": "Prepare Stage 1 (Stylistic)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        700,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "model": "gemini-1.5-pro-latest",
+        "prompt": "={{ $json.user_input }}",
+        "otherOptions": {
+          "system": "={{ $json.system_prompt }}",
+          "temperature": 0.4
+        }
+      },
+      "id": "ee55ff66-aa77-4b8b-9c9c-0d0d1e1e2f2f",
+      "name": "Gemini Stage 1 (Stylistic)",
+      "type": "n8n-nodes-gemini.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        920,
+        300
+      ],
+      "credentials": {
+        "geminiApi": {
+          "id": "GEMINI_CREDENTIALS_ID",
+          "name": "Gemini Credentials"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fileName": "./ai_word_removal_prompt.json"
+      },
+      "id": "ff66aa77-bb88-4c9c-0d0d-1e1e2f2f3a3a",
+      "name": "Read Word Removal Prompt",
+      "type": "n8n-nodes-base.readBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        1140,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const stage1Output = $input.item.json.text;\nconst promptData = JSON.parse($items('Read Word Removal Prompt')[0].json.data.toString());\n\nconst persona = promptData.persona.description;\nconst guardrails = \"\n\".join(promptData.persona.hallucination_guardrails.map(g => `- ${g}`));\nconst instruction = promptData.task.instruction;\nconst wordList = JSON.stringify(promptData.prohibited_lexicon.words, null, 2);\nconst phraseList = JSON.stringify(promptData.prohibited_lexicon.phrases, null, 2);\nconst strategy = \"\n\".join(promptData.replacement_strategy.map(s => `- ${s}`));\n\nconst system_instruction = `${persona}\n\n**Hallucination Guardrails:**\n${guardrails}\n\n**Prohibited Words:**\n${wordList}\n\n**Prohibited Phrases:**\n${phraseList}\n\n**Replacement Strategy:**\n${strategy}\n\n**Task:**\n${instruction}`;\n\nreturn [{ \n  system_prompt: system_instruction, \n  user_input: stage1Output \n}];"
+      },
+      "id": "aa77bb88-cc99-4d0d-1e1e-2f2f3a3a4b4b",
+      "name": "Prepare Stage 2 (Word Removal)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        1360,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "model": "gemini-1.5-pro-latest",
+        "prompt": "={{ $json.user_input }}",
+        "otherOptions": {
+          "system": "={{ $json.system_prompt }}",
+          "temperature": 0.2
+        }
+      },
+      "id": "bb88cc99-dd00-4e1e-2f2f-3a3a4b4b5c5c",
+      "name": "Gemini Stage 2 (Word Removal)",
+      "type": "n8n-nodes-gemini.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        1580,
+        300
+      ],
+      "credentials": {
+        "geminiApi": {
+          "id": "GEMINI_CREDENTIALS_ID",
+          "name": "Gemini Credentials"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fileName": "./output.md",
+        "data": "={{ $json.text }}"
+      },
+      "id": "cc99dd00-ee11-4f2f-3a3a-4b4b5c5c6d6d",
+      "name": "Write Final Output",
+      "type": "n8n-nodes-base.writeBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        1800,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Read Input Document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Input Document": {
+      "main": [
+        [
+          {
+            "node": "Prepare Stage 1 (Stylistic)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Stylistic Prompt": {
+      "main": [
+        [
+          {
+            "node": "Prepare Stage 1 (Stylistic)",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Prepare Stage 1 (Stylistic)": {
+      "main": [
+        [
+          {
+            "node": "Gemini Stage 1 (Stylistic)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Stage 1 (Stylistic)": {
+      "main": [
+        [
+          {
+            "node": "Prepare Stage 2 (Word Removal)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Word Removal Prompt": {
+      "main": [
+        [
+          {
+            "node": "Prepare Stage 2 (Word Removal)",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Prepare Stage 2 (Word Removal)": {
+      "main": [
+        [
+          {
+            "node": "Gemini Stage 2 (Word Removal)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Stage 2 (Word Removal)": {
+      "main": [
+        [
+          {
+            "node": "Write Final Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
